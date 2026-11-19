@@ -358,7 +358,10 @@ BOOL STWindowsPrintCanvas(ScreenshotCanvasView *canvas, STPrintOptions *options,
         }
         return NO;
     }
-    return STWindowsPrintFlattened(flattened, [canvas selectionImageRect], options, sheet,
+    // The pages block reports into a strong local, not the caller's autoreleasing out-parameter,
+    // which a block mustn't capture; it is copied out once the print has run.
+    __block NSString *pagesFailure = nil;
+    BOOL printed = STWindowsPrintFlattened(flattened, [canvas selectionImageRect], options, sheet,
         ^NSImage *(NSUInteger scale, NSRect clip) {
             return [canvas flattenedImageForPrintAtScale:scale withinRect:clip];
         },
@@ -366,9 +369,16 @@ BOOL STWindowsPrintCanvas(ScreenshotCanvasView *canvas, STPrintOptions *options,
             return [canvas flattenedImageForSelection];
         },
         ^BOOL(STPrintLayout *layout, NSImage *image) {
-            return STWindowsPrintPages(dc, devMode, layout, image, documentName, outputPath, failure);
+            NSString *pageFailure = nil;
+            BOOL ok = STWindowsPrintPages(dc, devMode, layout, image, documentName, outputPath, &pageFailure);
+            pagesFailure = pageFailure;
+            return ok;
         },
         failure);
+    if (pagesFailure && failure) {
+        *failure = pagesFailure;
+    }
+    return printed;
 }
 
 static HGLOBAL STGlobalWithData(NSData *data) {
