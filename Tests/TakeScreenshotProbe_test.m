@@ -16,6 +16,9 @@
 #import "PreferencesWindowController.h"
 #import "TestEnvironmentHelpers.h"
 #include <stdlib.h>
+#if defined(GNUSTEP) && !defined(_WIN32)
+#include <gio/gio.h>
+#endif
 
 @interface AppDelegate (TakeScreenshotTesting)
 - (void)setupMenus;
@@ -160,6 +163,71 @@
 
 #if defined(GNUSTEP) && !defined(_WIN32)
 STScreenshotCaptureResult STPortalScreenshotResult(unsigned int response, const char *uri, NSURL **url, NSString **failure);
+NSString *STPortalScreenshotFailureMessage(GQuark domain, int code, const char *message, NSString **diagnostic);
+
+/// GLib maps the remote UnknownMethod to G_DBUS_ERROR. No bus or capture is needed to explain it.
+- (void)testMissingScreenshotInterfaceHasRecoveryAdviceAndRawDiagnostic {
+    const char *raw = "GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: No such interface "
+                      "\"org.freedesktop.portal.Screenshot\" on object at path /org/freedesktop/portal/desktop";
+    GError *error = g_dbus_error_new_for_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", raw);
+    NSString *diagnostic = nil;
+    NSString *failure = STPortalScreenshotFailureMessage(error->domain, error->code, error->message, &diagnostic);
+    XCTAssertEqualObjects(failure, @"Your desktop's screenshot service isn't available. It may not have started correctly. "
+                                   "Try signing out and back in, then take the screenshot again.");
+    XCTAssertEqualObjects([STScreenshotCapture failureTitleForMessage:failure], @"Screenshot service unavailable");
+    XCTAssertFalse([failure containsString:@"GDBus.Error"]);
+    XCTAssertTrue([diagnostic containsString:[NSString stringWithUTF8String:error->message]], @"preserve the full GError");
+    XCTAssertTrue([diagnostic containsString:@"org.freedesktop.portal.Desktop"]);
+    XCTAssertTrue([diagnostic containsString:@"/org/freedesktop/portal/desktop"]);
+    XCTAssertTrue([diagnostic containsString:@"org.freedesktop.portal.Screenshot"]);
+    g_error_free(error);
+}
+
+- (void)testMissingScreenshotInterfaceNameBoundaries {
+    for (NSString *message in @[@"No such interface 'org.freedesktop.portal.Screenshot' on object",
+                                @"No such interface org.freedesktop.portal.Screenshot on object",
+                                @"No such interface org.freedesktop.portal.Screenshot"]) {
+        NSString *failure = STPortalScreenshotFailureMessage(G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD,
+                                                             message.UTF8String, NULL);
+        XCTAssertEqualObjects([STScreenshotCapture failureTitleForMessage:failure], @"Screenshot service unavailable");
+    }
+    for (NSString *message in @[@"No such interface \"org.freedesktop.portal.Screenshot.Other\" on object",
+                                @"No such interface org.freedesktop.portal.Screenshot2 on object",
+                                @"No such interface 'org.freedesktop.portal.ScreenCast' on object",
+                                @"No such method Screenshot on org.freedesktop.portal.Screenshot"]) {
+        NSString *diagnostic = @"old diagnostic";
+        NSString *failure = STPortalScreenshotFailureMessage(G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD,
+                                                             message.UTF8String, &diagnostic);
+        NSString *expected = [NSString stringWithFormat:@"The desktop's screenshot tool isn't available (%@).", message];
+        XCTAssertEqualObjects(failure, expected);
+        XCTAssertEqualObjects([STScreenshotCapture failureTitleForMessage:failure], @"Unable to Take Screenshot");
+        XCTAssertNil(diagnostic);
+    }
+}
+
+- (void)testOtherPortalErrorDomainsAndCodesKeepTheirMessage {
+    const char *message = "No such interface \"org.freedesktop.portal.Screenshot\" on object";
+    struct { GQuark domain; int code; } errors[] = {
+        {G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED},
+        {G_DBUS_ERROR, G_DBUS_ERROR_SERVICE_UNKNOWN},
+        {G_IO_ERROR, G_IO_ERROR_CANCELLED},
+        {G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED},
+        {G_IO_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD},
+    };
+    for (NSUInteger index = 0; index < sizeof(errors) / sizeof(errors[0]); index++) {
+        NSString *diagnostic = @"old diagnostic";
+        NSString *failure = STPortalScreenshotFailureMessage(errors[index].domain, errors[index].code, message, &diagnostic);
+        NSString *expected = [NSString stringWithFormat:@"The desktop's screenshot tool isn't available (%s).", message];
+        XCTAssertEqualObjects(failure, expected);
+        XCTAssertEqualObjects([STScreenshotCapture failureTitleForMessage:failure], @"Unable to Take Screenshot");
+        XCTAssertNil(diagnostic);
+    }
+    XCTAssertEqualObjects(STPortalScreenshotFailureMessage(0, 0, NULL, NULL),
+                          @"The desktop's screenshot tool isn't available (unknown error).");
+    XCTAssertEqualObjects(STPortalScreenshotFailureMessage(G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD, NULL, NULL),
+                          @"The desktop's screenshot tool isn't available (unknown error).");
+    XCTAssertEqualObjects([STScreenshotCapture failureTitleForMessage:nil], @"Unable to Take Screenshot");
+}
 
 /// The portal's answers: a file, a cancel (1), and GNOME's 2 for a cancel of its UI, which isn't
 /// an error either (#314).
