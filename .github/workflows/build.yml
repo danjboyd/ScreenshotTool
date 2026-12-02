@@ -44,7 +44,9 @@ jobs:
       - name: Check the toolchain
         run: |
           set -euo pipefail
-          # The runtime libraries for the lock's optional features, so ldd can resolve them.
+          # The runtime libraries for the lock's optional features, so ldd can resolve them. Refresh
+          # the package lists first: the runner image's can name versions its mirror no longer has.
+          sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libcups2t64 libsndfile1 libxmu6 libxcursor1 \
             libxtst6 libxrandr2 libxcomposite1 >/dev/null
           provenance="${TOOLCHAIN_PREFIX}/gnustep-toolchain-provenance.json"
@@ -206,6 +208,7 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
+          sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xclip >/dev/null
           xvfb-run -a scripts/check_appimage_runtime.sh "${{ steps.naming.outputs.appimage_path }}"
       - name: Alt+F4 under GNOME's window manager

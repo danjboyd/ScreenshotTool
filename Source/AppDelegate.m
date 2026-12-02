@@ -7809,7 +7809,7 @@ BOOL STLaunchesNewWindowsThroughOpenapp(NSDictionary<NSString *, NSString *> *en
         if (failure.length > 0) {
             ScreenshotToolAppendLog([NSString stringWithFormat:@"Take Screenshot failed: %@", failure]);
             NSAlert *alert = [[NSAlert alloc] init];
-            alert.messageText = @"Unable to Take Screenshot";
+            alert.messageText = [STScreenshotCapture failureTitleForMessage:failure];
             alert.informativeText = failure;
             [alert addButtonWithTitle:@"OK"];
             [alert runModal];

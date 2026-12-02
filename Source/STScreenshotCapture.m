@@ -5,6 +5,7 @@
 #if defined(GNUSTEP) && !defined(_WIN32)
 #define ST_CAPTURE_PORTAL 1
 #include <gio/gio.h>
+#include <ctype.h>
 #include <string.h>
 #include <unistd.h>
 #import <GNUstepGUI/GSDisplayServer.h>
@@ -20,6 +21,10 @@
 
 /// The capture under way, if any.
 static id STCurrentCapture = nil;
+
+static NSString * const STScreenshotServiceUnavailableMessage =
+    @"Your desktop's screenshot service isn't available. It may not have started correctly. "
+     "Try signing out and back in, then take the screenshot again.";
 
 /// Holds a block for -performSelector:withObject:afterDelay:inModes:.
 @interface STCaptureBlockRunner : NSObject
@@ -57,6 +62,46 @@ static NSTimer *STCapturePollTimer(NSTimeInterval interval, id target, SEL selec
 }
 
 #if ST_CAPTURE_PORTAL
+
+/// UnknownMethod alone also describes a missing method on an existing interface. Only the
+/// missing Screenshot interface warrants desktop-service recovery advice (#382).
+static BOOL STPortalScreenshotInterfaceUnavailable(GQuark domain, int code, const char *message) {
+    if (domain != G_DBUS_ERROR || code != G_DBUS_ERROR_UNKNOWN_METHOD || message == NULL) {
+        return NO;
+    }
+    const char *name = strstr(message, "No such interface ");
+    if (name == NULL) {
+        return NO;
+    }
+    name += strlen("No such interface ");
+    char quote = (*name == '\"' || *name == '\'') ? *name++ : 0;
+    const char *interface = "org.freedesktop.portal.Screenshot";
+    size_t length = strlen(interface);
+    if (strncmp(name, interface, length) != 0) {
+        return NO;
+    }
+    char end = name[length];
+    return quote ? end == quote : end == '\0' || isspace((unsigned char)end);
+}
+
+/// Pure selection from the GError fields: no portal access, logging or persistent state.
+/// The optional diagnostic is logged by the caller only for the newly explained case.
+NSString *STPortalScreenshotFailureMessage(GQuark domain, int code, const char *message, NSString **diagnostic) {
+    if (diagnostic != NULL) {
+        *diagnostic = nil;
+    }
+    if (STPortalScreenshotInterfaceUnavailable(domain, code, message)) {
+        if (diagnostic != NULL) {
+            *diagnostic = [NSString stringWithFormat:
+                @"Take Screenshot: org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop "
+                 "org.freedesktop.portal.Screenshot.Screenshot failed (domain=%u, code=%d): %s",
+                domain, code, message];
+        }
+        return STScreenshotServiceUnavailableMessage;
+    }
+    return [NSString stringWithFormat:@"The desktop's screenshot tool isn't available (%s).",
+            message != NULL ? message : "unknown error"];
+}
 
 /// org.freedesktop.portal.Screenshot: the portal shows the desktop's own screenshot tool
 /// (interactive), then answers with a Response signal on the request it returned. The signal is
@@ -185,8 +230,12 @@ static NSString *STPortalParentWindow(NSWindow *window) {
                                                   g_variant_new("(sa{sv})", STPortalParentWindow(window).UTF8String, &options),
                                                   G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, -1, NULL, &error);
     if (reply == NULL) {
-        *failure = [NSString stringWithFormat:@"The desktop's screenshot tool isn't available (%s).",
-                    error ? error->message : "unknown error"];
+        NSString *diagnostic = nil;
+        *failure = STPortalScreenshotFailureMessage(error ? error->domain : 0, error ? error->code : 0,
+                                                    error ? error->message : NULL, &diagnostic);
+        if (diagnostic != nil) {
+            ScreenshotToolAppendLog(diagnostic);
+        }
         g_clear_error(&error);
         return NO;
     }
@@ -426,6 +475,11 @@ static NSString * const STScreencapturePath = @"/usr/sbin/screencapture";
 
 + (BOOL)isCapturing {
     return STCurrentCapture != nil;
+}
+
++ (NSString *)failureTitleForMessage:(NSString *)failure {
+    return [failure isEqualToString:STScreenshotServiceUnavailableMessage]
+        ? @"Screenshot service unavailable" : @"Unable to Take Screenshot";
 }
 
 + (void)captureForWindow:(NSWindow *)window completion:(STScreenshotCaptureCompletion)completion {

@@ -30,6 +30,9 @@ typedef void (^STScreenshotCaptureCompletion)(STScreenshotCaptureResult result, 
 /// Whether a capture is under way: a second one isn't started meanwhile.
 + (BOOL)isCapturing;
 
+/// The alert title for a capture failure; other errors retain the generic title.
++ (NSString *)failureTitleForMessage:(nullable NSString *)failure;
+
 /// Starts a capture for `window` (the system's tool attaches to it where it can).
 + (void)captureForWindow:(nullable NSWindow *)window completion:(STScreenshotCaptureCompletion)completion;
 
