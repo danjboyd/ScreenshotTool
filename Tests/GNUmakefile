@@ -118,6 +118,7 @@ ScreenshotToolTests_OBJC_FILES = \
 	WindowsPrintProbe_test.m \
 	WindowsPrintRedactionProbe_test.m \
 	WindowsPrintSelectionProbe_test.m \
+	WindowsPrintRouteProbe_test.m \
 	WindowsSharePrintProbe_test.m \
 	PrintPageProbe_test.m \
 	PrintPDFProbe_test.m \

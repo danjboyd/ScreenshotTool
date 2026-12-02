@@ -27,6 +27,7 @@
 - (ScreenshotCanvasView *)canvasView;
 - (NSArray *)shareItemProviders;
 - (BOOL)printWithSelectionOnly:(BOOL)selectionOnly;
+- (void)showStatusMessage:(NSString *)message duration:(NSTimeInterval)duration;
 @end
 
 @interface ScreenshotCanvasView (WindowsSharePrintProbe)
@@ -35,8 +36,10 @@
 @end
 
 /// Records the prints instead of opening the Print panel; `cancels` stands for the user cancelling it.
+/// The status messages are kept rather than shown.
 @interface STSharePrintRecordingAppDelegate : AppDelegate
 @property (nonatomic, strong) NSMutableArray<NSString *> *prints;
+@property (nonatomic, strong) NSMutableArray<NSString *> *messages;
 @property (nonatomic) BOOL cancels;
 @end
 
@@ -44,6 +47,13 @@
 - (BOOL)printWithSelectionOnly:(BOOL)selectionOnly {
     [self.prints addObject:selectionOnly ? @"selection" : @"document"];
     return !self.cancels;
+}
+- (void)showStatusMessage:(NSString *)message duration:(NSTimeInterval)duration {
+    (void)duration;
+    if (!self.messages) {
+        self.messages = [NSMutableArray array];
+    }
+    [self.messages addObject:message];
 }
 @end
 
@@ -253,16 +263,23 @@
 }
 
 /// What's printed is what's there when it's chosen: a selection gone by then prints nothing, as
-/// Print Selection… would be off in the menus.
+/// Print Selection… would be off in the menus. It says so, as File > Print Selection does ("Nothing
+/// selected to print", with a beep), and the sheet comes back, as from a cancel.
 - (void)testPrintSelectionWithTheSelectionGonePrintsNothing {
     XCTSkipIf(_app == nil, @"No window server");
     [self loadImage];
     [self selectPart];
     NSSharingService *selection = [self service:@"Print Selection…" in:[self sheetServices]];
     XCTAssertNotNil(selection);
+    NSMutableArray<NSError *> *ends = [self watchEndsOf:selection];
     _app.canvasView.hasSelectionRect = NO;
     [selection performWithItems:@[]];
     XCTAssertEqualObjects(_app.prints, (@[]));
+    XCTAssertEqualObjects(_app.messages, (@[@"Nothing selected to print"]));
+    XCTAssertEqual(ends.count, (NSUInteger)1, @"the sheet comes back");
+    NSError *error = ends.firstObject;
+    XCTAssertTrue([error isKindOfClass:[NSError class]], @"%@", error);
+    XCTAssertEqual(error.code, (NSInteger)NSUserCancelledError);
 }
 
 @end

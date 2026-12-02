@@ -103,10 +103,15 @@ FOUNDATION_EXPORT STWindowsPrintDialogResult STWindowsRunPrintDialog(NSInteger w
 FOUNDATION_EXPORT void STWindowsFreePrintDialogResult(STWindowsPrintDialogResult result);
 FOUNDATION_EXPORT void STWindowsDeleteDC(void *dc);
 
+/// What Print Selection says when there's nothing of the image to print: the beep's status message.
+extern NSString * const STWindowsNothingSelectedToPrint;
+
 /// Why Print Selection can't start, said to the user; nil when it can. A selection-only print needs a
 /// selection with some of the image in it: a stale one (the image changed under it) or none at all
 /// prints nothing, as STPrintPanelController and STWindowsPrintFlattened already refuse it (#355).
-FOUNDATION_EXPORT NSString * _Nullable STWindowsPrintSelectionProblem(NSSize imagePixels, NSRect selection,
+/// `selection` is the canvas's, in the image's points, so it's checked against `image`'s size in
+/// points, as STPrintPanelController checks it, not its pixels: those differ unless it's 72 dpi.
+FOUNDATION_EXPORT NSString * _Nullable STWindowsPrintSelectionProblem(NSImage *image, NSRect selection,
                                                                        BOOL selectionOnly);
 #endif
 

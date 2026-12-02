@@ -499,12 +499,15 @@ void STWindowsDeleteDC(void *dc) {
     DeleteDC((HDC)dc);
 }
 
-NSString *STWindowsPrintSelectionProblem(NSSize imagePixels, NSRect selection, BOOL selectionOnly) {
+NSString * const STWindowsNothingSelectedToPrint = @"Nothing selected to print";
+
+NSString *STWindowsPrintSelectionProblem(NSImage *image, NSRect selection, BOOL selectionOnly) {
     if (!selectionOnly) {
         return nil;
     }
-    NSRect inImage = NSIntersectionRect(selection, NSMakeRect(0, 0, imagePixels.width, imagePixels.height));
-    return NSIsEmptyRect(inImage) ? @"Nothing selected to print" : nil;
+    NSSize points = image.size;
+    NSRect inImage = NSIntersectionRect(selection, NSMakeRect(0, 0, points.width, points.height));
+    return NSIsEmptyRect(inImage) ? STWindowsNothingSelectedToPrint : nil;
 }
 
 #endif

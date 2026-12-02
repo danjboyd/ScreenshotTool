@@ -15,6 +15,7 @@
 
 #import "STPrintLayout.h"
 #import "STPrintOptions.h"
+#import "STPrintPage.h"
 #import "STWindowsPrint.h"
 
 @interface WindowsPrintSelectionProbeTests : XCTestCase
@@ -145,13 +146,47 @@
 /// What Print Selection says before any panel opens: a selection with none of the image in it, or
 /// none at all, is named; a selection with some of the image, or a whole-image print, says nothing.
 - (void)testSelectionProblemIsNamedOnlyWhenNothingOfTheImageIsSelected {
-    NSSize pixels = NSMakeSize(200, 100);
-    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(pixels, NSZeroRect, YES), @"Nothing selected to print");
-    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(pixels, NSMakeRect(300, 20, 40, 40), YES), @"Nothing selected to print");
-    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(pixels, NSMakeRect(200, 0, 40, 40), YES), @"Nothing selected to print");
-    XCTAssertNil(STWindowsPrintSelectionProblem(pixels, NSMakeRect(180, 80, 40, 40), YES));
-    XCTAssertNil(STWindowsPrintSelectionProblem(pixels, NSZeroRect, NO));
-    XCTAssertNil(STWindowsPrintSelectionProblem(pixels, NSMakeRect(300, 20, 40, 40), NO));
+    NSImage *image = self.image;
+    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(image, NSZeroRect, YES), @"Nothing selected to print");
+    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(image, NSMakeRect(300, 20, 40, 40), YES), @"Nothing selected to print");
+    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(image, NSMakeRect(200, 0, 40, 40), YES), @"Nothing selected to print");
+    XCTAssertNil(STWindowsPrintSelectionProblem(image, NSMakeRect(180, 80, 40, 40), YES));
+    XCTAssertNil(STWindowsPrintSelectionProblem(image, NSZeroRect, NO));
+    XCTAssertNil(STWindowsPrintSelectionProblem(image, NSMakeRect(300, 20, 40, 40), NO));
+}
+
+/// An image whose points aren't its pixels, in memory only: `points` in size, `pixels` in its bitmap.
+- (NSImage *)imageOfPoints:(NSSize)points pixels:(NSSize)pixels {
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                    pixelsWide:(NSInteger)pixels.width
+                                                                    pixelsHigh:(NSInteger)pixels.height
+                                                                 bitsPerSample:8
+                                                               samplesPerPixel:4
+                                                                      hasAlpha:YES
+                                                                      isPlanar:NO
+                                                                colorSpaceName:NSDeviceRGBColorSpace
+                                                                   bytesPerRow:0
+                                                                  bitsPerPixel:32];
+    rep.size = points;
+    NSImage *image = [[NSImage alloc] initWithSize:points];
+    [image addRepresentation:rep];
+    return image;
+}
+
+/// The selection is the canvas's, in points, so it's checked against the image's points, as the Print
+/// panel checks it (a73e823), not its pixels. At 36 dpi (fewer pixels than points) a selection in the
+/// far half of the image is real and prints; checked against the pixels it was refused with the beep.
+- (void)testASelectionIsCheckedInTheImagesPoints {
+    NSImage *lowDPI = [self imageOfPoints:NSMakeSize(200, 100) pixels:NSMakeSize(100, 50)];
+    XCTAssertTrue(NSEqualSizes(STPrintImagePixelSize(lowDPI), NSMakeSize(100, 50)), @"the bitmap is the image's pixels");
+    XCTAssertNil(STWindowsPrintSelectionProblem(lowDPI, NSMakeRect(150, 60, 30, 20), YES),
+                 @"wholly inside the image's points, though past its pixels");
+    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(lowDPI, NSMakeRect(210, 60, 30, 20), YES), @"Nothing selected to print");
+
+    NSImage *highDPI = [self imageOfPoints:NSMakeSize(100, 50) pixels:NSMakeSize(200, 100)];
+    XCTAssertEqualObjects(STWindowsPrintSelectionProblem(highDPI, NSMakeRect(120, 10, 40, 20), YES), @"Nothing selected to print",
+                          @"past the image's points, though inside its pixels");
+    XCTAssertNil(STWindowsPrintSelectionProblem(highDPI, NSMakeRect(80, 10, 40, 20), YES));
 }
 
 @end

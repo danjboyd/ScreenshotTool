@@ -7379,12 +7379,11 @@ NSRect STVisibleFrameForWindow(NSWindow *window) {
         return YES;
     }
     // A stale or missing selection says so, rather than doing nothing (#355); the share sheet still
-    // comes back, as from a cancel.
+    // comes back, as from a cancel. The selection is in the image's points, as the panel checks it.
     NSRect selection = [self.canvasView selectionImageRect];
-    NSString *problem = STWindowsPrintSelectionProblem(STPrintImagePixelSize(flattened), selection, selectionOnly);
+    NSString *problem = STWindowsPrintSelectionProblem(flattened, selection, selectionOnly);
     if (problem) {
-        NSBeep();
-        [self showStatusMessage:problem duration:2.0];
+        [self reportPrintSelectionProblem:problem];
         return NO;
     }
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -7392,12 +7391,18 @@ NSRect STVisibleFrameForWindow(NSWindow *window) {
                                                                                  selection:selection
                                                                              selectionOnly:selectionOnly
                                                                                   defaults:defaults];
-    if (![panel runModal]) {
+    if (!panel) {
+        // The panel refuses only a selection with none of the image in it, which the check above
+        // already names; should the two ever disagree, it still says so rather than reading as a cancel.
+        [self reportPrintSelectionProblem:STWindowsNothingSelectedToPrint];
+        return NO;
+    }
+    if (![self runPrintPanel:panel]) {
         return NO;
     }
     STPrintOptions *options = [panel.options copy];
     NSString *title = self.window.title.length > 0 ? self.window.title : @"Screenshot";
-    STWindowsPrintDialogResult answer = STWindowsRunPrintDialog(self.window.windowNumber, [panel currentLayout].resolvedOrientation, defaults);
+    STWindowsPrintDialogResult answer = [self runWindowsPrintDialogTurnedTo:[panel currentLayout].resolvedOrientation defaults:defaults];
     ScreenshotToolAppendLog([NSString stringWithFormat:@"Print dialog: outcome=%ld hresult=0x%lx action=%lu error=0x%lx", (long)answer.outcome,
                              (unsigned long)answer.hresult, answer.action, answer.extendedError]);
     if (answer.outcome == STWindowsPrintDialogCancelled) {
@@ -7428,17 +7433,40 @@ NSRect STVisibleFrameForWindow(NSWindow *window) {
     return YES;
 }
 
-/// With no printer to choose: Windows's own PDF printer, if it's there, makes the same pages in a file.
-- (void)printAsPDFAfterNoPrinterWithOptions:(STPrintOptions *)options title:(NSString *)title {
+/// Print Selection with nothing of the image to print: a beep and the reason, and nothing printed.
+- (void)reportPrintSelectionProblem:(NSString *)problem {
+    NSBeep();
+    [self showStatusMessage:problem duration:2.0];
+}
+
+/// Our Print panel, modal; NO when it's cancelled. Its own method so a test can stand in for the user.
+- (BOOL)runPrintPanel:(STPrintPanelController *)panel {
+    return [panel runModal];
+}
+
+/// Windows's print dialog for this window; its own method so a test can stand in for its answer.
+- (STWindowsPrintDialogResult)runWindowsPrintDialogTurnedTo:(STPrintOrientation)orientation defaults:(NSUserDefaults *)defaults {
+    return STWindowsRunPrintDialog(self.window.windowNumber, orientation, defaults);
+}
+
+/// What Print says when Windows has no printer to offer: Save as PDF… only when Windows's own PDF
+/// printer is there to make the file.
+- (NSAlert *)noPrinterAlertCanSaveAsPDF:(BOOL)canSave {
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = @"Unable to Print";
-    BOOL canSave = STWindowsPrinterExists(STWindowsPDFPrinterName);
     alert.informativeText = canSave ? @"No printer is set up on this computer. You can save the pages as a PDF instead."
                                     : @"No printer is set up on this computer.";
     [alert addButtonWithTitle:canSave ? @"Save as PDF\u2026" : @"OK"];
     if (canSave) {
         [alert addButtonWithTitle:@"Cancel"];
     }
+    return alert;
+}
+
+/// With no printer to choose: Windows's own PDF printer, if it's there, makes the same pages in a file.
+- (void)printAsPDFAfterNoPrinterWithOptions:(STPrintOptions *)options title:(NSString *)title {
+    BOOL canSave = STWindowsPrinterExists(STWindowsPDFPrinterName);
+    NSAlert *alert = [self noPrinterAlertCanSaveAsPDF:canSave];
     if ([alert runModal] != NSAlertFirstButtonReturn || !canSave) {
         return;
     }
@@ -9166,12 +9194,21 @@ static BOOL STIsPrintSharingService(NSSharingService *service) {
 /// The sheet's Print, inside its click as libs-sharing's Save a Copy runs its panel: the sheet is
 /// gone by then. What's printed is what's there now, as File > Print's validation would allow. The
 /// File menu's Print path; a cancel of our panel or Windows's dialog brings the sheet back, as a
-/// cancelled Save a Copy does, where libs-sharing has -reportCancelled.
+/// cancelled Save a Copy does, where libs-sharing has -reportCancelled. A selection gone by the time
+/// Print Selection… is chosen prints nothing and says so, as File > Print Selection does, and the
+/// sheet comes back.
 - (void)printFromSharingService:(nullable NSSharingService *)service selectionOnly:(BOOL)selectionOnly {
-    if (selectionOnly ? ![self.canvasView hasSelection] : ![self.canvasView hasImage]) {
+    if (![self.canvasView hasImage]) {
         return;
     }
-    if (![self printWithSelectionOnly:selectionOnly] && [service respondsToSelector:@selector(reportCancelled)]) {
+    BOOL printed;
+    if (selectionOnly && ![self.canvasView hasSelection]) {
+        [self reportPrintSelectionProblem:STWindowsNothingSelectedToPrint];
+        printed = NO;
+    } else {
+        printed = [self printWithSelectionOnly:selectionOnly];
+    }
+    if (!printed && [service respondsToSelector:@selector(reportCancelled)]) {
         [service reportCancelled];
     }
 }
