@@ -20,7 +20,7 @@ endif
 else
 FONTCONFIG_CFLAGS := -I/usr/include/freetype2
 # Take Screenshot asks the desktop portal over D-Bus (STScreenshotCapture).
-CAPTURE_CFLAGS := $(shell pkg-config --cflags gio-2.0)
+CAPTURE_CFLAGS := $(shell pkg-config --cflags gio-2.0 gio-unix-2.0)
 CAPTURE_LDFLAGS := $(shell pkg-config --libs gio-2.0)
 # Share on Linux: libs-sharing, as the app compiles it in.
 ST_LIBS_SHARING := yes
@@ -75,6 +75,7 @@ ScreenshotToolTests_OBJC_FILES = \
 	RedactToolProbe_test.m \
 	CanvasStageProbe_test.m \
 	ShareSheetProbe_test.m \
+	SharePrintSelectionProbe_test.m \
 	DragOutProbe_test.m \
 	CanvasContextMenuProbe_test.m \
 	ExportColourProbe_test.m \
@@ -113,6 +114,24 @@ ScreenshotToolTests_OBJC_FILES = \
 	SplitButtonProbe_test.m \
 	SymbolicToolbarIconsProbe_test.m \
 	TakeScreenshotProbe_test.m \
+	PrintLayoutProbe_test.m \
+	WindowsPrintProbe_test.m \
+	WindowsPrintRedactionProbe_test.m \
+	WindowsPrintSelectionProbe_test.m \
+	WindowsPrintRouteProbe_test.m \
+	WindowsSharePrintProbe_test.m \
+	PrintPageProbe_test.m \
+	PrintPDFProbe_test.m \
+	PrintOptionsProbe_test.m \
+	PrintPanelProbe_test.m \
+	PrintPortalProbe_test.m \
+	PrintUnavailableProbe_test.m \
+	PrintRedactionProbe_test.m \
+	PrintViewProbe_test.m \
+	PrintAccessoryProbe_test.m \
+	PrintFlattenProbe_test.m \
+	PrintVectorFeasibilityProbe_test.m \
+	PrintVectorIntegrationProbe_test.m \
 	TextRecognizerProbe_test.m \
 	RedactRecallProbe_test.m \
 	ClipboardScreenshotOfferProbe_test.m \
@@ -150,6 +169,13 @@ ScreenshotToolTests_OBJC_FILES += \
 	../Source/STCanvasContextMenu.m \
 	../Source/STSelectionActionBar.m \
 	../Source/STScreenshotCapture.m \
+	../Source/STPrintLayout.m \
+	../Source/STPrintPage.m \
+	../Source/STPrintPDF.m \
+	../Source/STPrintOptions.m \
+	../Source/STPrintPanelController.m \
+	../Source/STPrintPortal.m \
+	../Source/STWindowsPrint.m \
 	../Source/STTextRecognizer.m \
 	../Source/STTextSelection.m \
 	../Source/STWindowsIntegration.m \
@@ -176,7 +202,7 @@ ifneq ($(filter CLANG64,$(MSYSTEM)),)
 # gnustep-make links a Windows bundle's LDFLAGS inside -Wl,--whole-archive, which pulls in every
 # member of these import libraries (and their duplicate __NULL_IMPORT_DESCRIPTORs); as bundle
 # libraries they come after -Wl,--no-whole-archive.
-ScreenshotToolTests_BUNDLE_LIBS += -lstdc++ -lobjc -lfontconfig -lfreetype -ldispatch -lshell32 -luser32 -lgdi32 -lwinhttp -lruntimeobject
+ScreenshotToolTests_BUNDLE_LIBS += -lstdc++ -lobjc -lfontconfig -lfreetype -ldispatch -lshell32 -luser32 -lgdi32 -lwinhttp -lruntimeobject -lwinspool
 ifneq ($(wildcard /clang64/include/cairo/cairo.h),)
 ScreenshotToolTests_BUNDLE_LIBS += -lcairo
 endif
