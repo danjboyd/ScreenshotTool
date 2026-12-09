@@ -466,7 +466,10 @@
     NSSharingService *print = [app sharingServicePicker:picker sharingServicesForItems:@[@"image"]
                                            proposedSharingServices:@[]].firstObject;
     [print performWithItems:@[]];
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5.0];
+    while (app.selectionPrintRequests + app.printRequests == 0 && [deadline timeIntervalSinceNow] > 0.0) {
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
     XCTAssertEqual(app.selectionPrintRequests, (NSUInteger)1);
     XCTAssertEqual(app.printRequests, (NSUInteger)0);
 }

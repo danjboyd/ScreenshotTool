@@ -63,9 +63,14 @@
     return recorder;
 }
 
-- (void)perform:(NSSharingService *)service {
+/// The service hands its work to the run loop. Wait for it to happen, up to 5 s, instead of a
+/// fixed pause: a slow CI runner can take longer than any short fixed wait.
+- (void)perform:(NSSharingService *)service until:(BOOL (^)(void))done {
     [service performWithItems:@[]];
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5.0];
+    while (!done() && [deadline timeIntervalSinceNow] > 0.0) {
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
 }
 
 - (void)testSelectionDisappearsBeforeSharePrintDoesNotRouteToWholeImage {
@@ -73,7 +78,7 @@
     app.flagCanvas.selected = YES;
     NSSharingService *service = [app printSharingService];
     app.flagCanvas.selected = NO;
-    [self perform:service];
+    [self perform:service until:^BOOL { return app.selectionRequests + app.wholeRequests > 0; }];
     XCTAssertEqual(app.selectionRequests, (NSUInteger)1);
     XCTAssertEqual(app.wholeRequests, (NSUInteger)0);
 }
@@ -84,7 +89,7 @@
     __unused NSSharingService *cancelled = [app printSharingService];
     app.flagCanvas.selected = NO;
     NSSharingService *reopened = [app printSharingService];
-    [self perform:reopened];
+    [self perform:reopened until:^BOOL { return app.selectionRequests + app.wholeRequests > 0; }];
     XCTAssertEqual(app.selectionRequests, (NSUInteger)0);
     XCTAssertEqual(app.wholeRequests, (NSUInteger)1);
 }
@@ -145,7 +150,7 @@
     app.flagCanvas.selected = YES;
     NSSharingService *service = [app printSharingService];
     app.flagCanvas.selected = NO;
-    [self perform:service];
+    [self perform:service until:^BOOL { return app.beepCount + app.wholeRequests > 0; }];
     [self assertUnavailableFeedback:app];
     XCTAssertEqual(app.flagCanvas.flattenCount, (NSUInteger)0);
 }
