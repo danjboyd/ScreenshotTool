@@ -944,6 +944,31 @@ static void STRasterizeDrawingOntoBitmapAtScale(NSRect canvasArea,
         return;
     }
 
+#if defined(_WIN32)
+    // On Windows, GNUstep draws a focused image through a hidden window, and only the part of it that
+    // fits on the screen reads back: a taller arrow or label lost its top. At a print's scale that
+    // is an ordinary size. Draw a larger area in tiles inside the main screen, less room for a
+    // window's frame. Tiles are whole canvas points and don't overlap, so each pixel is blended once.
+    NSScreen *mainScreen = [NSScreen mainScreen];
+    NSSize screen = mainScreen ? mainScreen.frame.size : NSZeroSize;
+    NSInteger maxWidth = screen.width > 0.0 ? MIN(2048, MAX(1, (NSInteger)floor(screen.width) - 32)) : 256;
+    NSInteger maxHeight = screen.height > 0.0 ? MIN(2048, MAX(1, (NSInteger)floor(screen.height) - 32)) : 256;
+    NSInteger tileWidth = MAX(1, maxWidth / scale);
+    NSInteger tileHeight = MAX(1, maxHeight / scale);
+    if ((NSInteger)NSWidth(area) > tileWidth || (NSInteger)NSHeight(area) > tileHeight) {
+        for (NSInteger y = (NSInteger)NSMinY(area); y < (NSInteger)NSMaxY(area); y += tileHeight) {
+            for (NSInteger x = (NSInteger)NSMinX(area); x < (NSInteger)NSMaxX(area); x += tileWidth) {
+                @autoreleasepool {
+                    NSRect tile = NSMakeRect(x, y, MIN(tileWidth, (NSInteger)NSMaxX(area) - x),
+                                             MIN(tileHeight, (NSInteger)NSMaxY(area) - y));
+                    STRasterizeDrawingOntoBitmapAtScale(tile, buffer, canvasSize, scale, draw);
+                }
+            }
+        }
+        return;
+    }
+#endif
+
     NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(width, height)];
     NSBitmapImageRep *rep = nil;
     [image lockFocus];

@@ -115,6 +115,7 @@ ScreenshotToolTests_OBJC_FILES = \
 	SymbolicToolbarIconsProbe_test.m \
 	TakeScreenshotProbe_test.m \
 	PrintLayoutProbe_test.m \
+	LargeMarkupExportProbe_test.m \
 	WindowsPrintProbe_test.m \
 	WindowsPrintRedactionProbe_test.m \
 	WindowsPrintSelectionProbe_test.m \
