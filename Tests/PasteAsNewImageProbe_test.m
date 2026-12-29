@@ -191,18 +191,31 @@ extern BOOL STLaunchesNewWindowsThroughOpenapp(NSDictionary<NSString *, NSString
 }
 
 - (void)testCaptureTitleIsAValidFileNameWithTheTime {
-    NSDateComponents *components = [[NSDateComponents alloc] init];
-    components.year = 2026;
-    components.month = 11;
-    components.day = 3;
-    components.hour = 9;
-    components.minute = 5;
-    components.second = 7;
-    NSDate *date = [[NSCalendar currentCalendar] dateFromComponents:components];
-    NSString *title = STCaptureTitleForDate(date);
-    XCTAssertEqualObjects(title, @"Screenshot 2026-11-03 at 09.05.07");
-    XCTAssertEqual([title rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@":/\\"]].location,
-                   (NSUInteger)NSNotFound, @"The title is also the Save name, so no path or colon characters");
+    // The date is built and the title printed in one named zone. The machine's own zone isn't used: on
+    // Windows GNUstep reports it by its Windows name ("Central Standard Time"), which the calendar doesn't
+    // know and reads as GMT, so a 09:05:07 built that way printed as 03.05.07 in Texas. A UTC CI runner
+    // can't see that.
+    NSTimeZone *original = [NSTimeZone defaultTimeZone];
+    NSTimeZone *zone = [NSTimeZone timeZoneWithName:@"America/Chicago"];
+    @try {
+        [NSTimeZone setDefaultTimeZone:zone];
+        NSCalendar *calendar = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+        calendar.timeZone = zone;
+        NSDateComponents *components = [[NSDateComponents alloc] init];
+        components.year = 2026;
+        components.month = 11;
+        components.day = 3;
+        components.hour = 9;
+        components.minute = 5;
+        components.second = 7;
+        NSDate *date = [calendar dateFromComponents:components];
+        NSString *title = STCaptureTitleForDate(date);
+        XCTAssertEqualObjects(title, @"Screenshot 2026-11-03 at 09.05.07");
+        XCTAssertEqual([title rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@":/\\"]].location,
+                       (NSUInteger)NSNotFound, @"The title is also the Save name, so no path or colon characters");
+    } @finally {
+        [NSTimeZone setDefaultTimeZone:original];
+    }
 }
 
 - (void)testCaptureTitleIsInTheLocalZoneNotUTC {
