@@ -82,9 +82,8 @@ clone_or_refresh() {
 
 # The Adwaita theme, so the unit tests also run under it (#74) and the AppImage bundles it (#83).
 # Pinned past 0.1.0-alpha3 for its open and save panels (GNOME's file chooser through the portal).
-# The Adwaita theme the AppImage bundles: 0.1.0-alpha22 (alpha21 could abort at launch with a
-# detached autohiding scroller; alpha22 fixes it, so don't pin alpha21).
-THEME_ADWAITA_REF="${THEME_ADWAITA_REF:-d27427234a861093405715a795a1da51c542a989}"
+# TEST ONLY, not for merging: the Adwaita 0.1.0-alpha29 candidate, to check the app against it.
+THEME_ADWAITA_REF="${THEME_ADWAITA_REF:-85b484a9b006c652f150961c85277baa99e9c67a}"
 
 # GNUSTEP_TOOLCHAIN=lock (the default): the toolchain is built from scripts/gnustep-toolchain.lock.json
 # by gnustep-cli-new's custom toolchain builder, in its Ubuntu 24.04 image, into TOOLCHAIN_PREFIX
